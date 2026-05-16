@@ -1,73 +1,73 @@
 <template>
   <div
     v-cloak
-    v-bind:class="{
-      'theme-normal':
-        theme !== 'accessibility' &&
-        theme !== 'dark' &&
-        theme !== 'simple' &&
-        theme !== 'compact' &&
-        theme !== 'flat',
-      'theme-accessibility': theme === 'accessibility',
-      'theme-dark': theme === 'dark',
-      'theme-simple': theme === 'simple',
-      'theme-compact': theme === 'compact',
-      'theme-flat': theme === 'flat',
-      hideoutline,
-    }"
-    v-on:mousedown="hideoutline = true"
-    v-on:keydown="hideoutline = false"
+    :class="[
+      `theme-${theme}`,
+      { 'outline-none': hideoutline },
+    ]"
+    class="popup-body"
+    @mousedown="hideoutline = true"
+    @keydown="hideoutline = false"
   >
     <MainHeader />
     <MainBody
-      v-bind:class="{
-        timeout: style.timeout && !style.isEditing,
-        edit: style.isEditing,
+      :class="{
+        'animate-twinkling': style.timeout && !style.isEditing,
       }"
     />
 
-    <MenuPage
-      id="menu"
-      v-show="style.slidein || style.slideout"
-      v-bind:class="{ slidein: style.slidein, slideout: style.slideout }"
-    />
+    <Transition name="slide">
+      <MenuPage
+        class="menu-container bg-surface z-50"
+        v-if="style.slidein || style.slideout"
+      />
+    </Transition>
 
-    <PageHandler
-      v-bind:class="{
-        fadein: style.fadein,
-        fadeout: style.fadeout,
-        show: style.show,
-      }"
-    />
+    <Transition name="page-fade">
+      <PageHandler
+        v-if="style.fadein || style.show"
+      />
+    </Transition>
 
     <NotificationHandler />
 
     <!-- EPHERMAL MESSAGE -->
-    <div
-      id="notification"
-      v-bind:class="{
-        fadein: style.notificationFadein,
-        fadeout: style.notificationFadeout,
-      }"
+    <Transition
+      enter-active-class="animate-[fadeshow_0.2s_ease-out_forwards]"
+      leave-active-class="animate-[fadehide_0.2s_ease-out_forwards]"
     >
-      {{ notification }}
-    </div>
+      <div
+        v-if="style.notificationFadein"
+        class="notification-toast bottom-[40px]"
+      >
+        {{ notification }}
+      </div>
+    </Transition>
 
     <!-- QR -->
-    <div
-      id="qr"
-      v-bind:class="{ qrfadein: style.qrfadein, qrfadeout: style.qrfadeout }"
-      v-bind:style="{ 'background-image': qr }"
-      v-on:click="hideQr()"
-    ></div>
+    <Transition
+      enter-active-class="animate-[fadeshow_0.2s_ease-out_forwards]"
+      leave-active-class="animate-[fadehide_0.2s_ease-out_forwards]"
+    >
+      <div
+        v-if="style.qrfadein"
+        class="fixed inset-0 bg-contain bg-center bg-no-repeat z-[200] cursor-pointer"
+        :style="{ 'background-image': qr }"
+        @click="hideQr()"
+      ></div>
+    </Transition>
 
     <!-- CLIPBOARD -->
-    <input type="text" id="codeClipboard" tabindex="-1" />
+    <input type="text" id="codeClipboard" tabindex="-1" class="absolute -left-[9999px]" />
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
-import { mapState } from "vuex";
+<script setup lang="ts">
+import { ref } from "vue";
+import { storeToRefs } from "pinia";
+import { useStyleStore } from "../stores/style";
+import { useMenuStore } from "../stores/menu";
+import { useQrStore } from "../stores/qr";
+import { useNotificationStore } from "../stores/notification";
 
 import MainHeader from "./Popup/MainHeader.vue";
 import MainBody from "./Popup/MainBody.vue";
@@ -75,37 +75,15 @@ import MenuPage from "./Popup/MenuPage.vue";
 import PageHandler from "./Popup/PageHandler.vue";
 import NotificationHandler from "./Popup/NotificationHandler.vue";
 
-const computedPrototype = [
-  mapState("style", ["style"]),
-  mapState("menu", ["theme"]),
-  mapState("qr", ["qr"]),
-  mapState("notification", ["notification"]),
-];
+const styleStore = useStyleStore();
+const { style } = storeToRefs(styleStore);
+const { theme } = storeToRefs(useMenuStore());
+const { qr } = storeToRefs(useQrStore());
+const { notification } = storeToRefs(useNotificationStore());
 
-let computed = {};
+const hideoutline = ref(true);
 
-for (const module of computedPrototype) {
-  Object.assign(computed, module);
+function hideQr() {
+  styleStore.hideQr();
 }
-
-export default Vue.extend({
-  data: function () {
-    return {
-      hideoutline: true,
-    };
-  },
-  computed,
-  methods: {
-    hideQr() {
-      this.$store.commit("style/hideQr");
-    },
-  },
-  components: {
-    MainHeader,
-    MainBody,
-    MenuPage,
-    PageHandler,
-    NotificationHandler,
-  },
-});
 </script>

@@ -1,21 +1,31 @@
 <template>
-  <div class="control-group">
-    <label class="combo-label" style="margin: 20px 10px">{{ label }}</label>
+  <div class="flex items-center gap-sm mx-md my-lg">
+    <label :for="inputId" class="text-text-secondary whitespace-nowrap">{{ label }}</label>
     <select
-      style="margin: 20px 10px"
-      :value="value"
+      :id="inputId"
+      class="border border-border rounded-sm px-sm py-xs bg-surface text-text"
+      :value="modelValue"
       :disabled="disabled"
-      @input="$emit('input', $event.target.value)"
-      @change="$emit('change')"
+      @input="emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
+      @change="emit('change')"
     >
       <slot></slot>
     </select>
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
+<script setup lang="ts">
+import { computed } from "vue";
 
-export default Vue.extend({
-  props: ["label", "value", "disabled"],
-});
+const props = defineProps<{
+  label?: string;
+  modelValue?: string | number | boolean;
+  disabled?: boolean;
+}>();
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  change: [];
+}>();
+
+const inputId = computed(() => `select-${(props.label || '').replace(/\s+/g, '-').toLowerCase()}`);
 </script>

@@ -1,14 +1,35 @@
-import Vue from "vue";
+import { createApp } from "vue";
+import { createPinia } from "pinia";
+
+import "virtual:uno.css";
+import "./styles/themes.css";
+
 import OptionsView from "./components/Options.vue";
-import { loadI18nMessages } from "./store/i18n";
+import CommonComponents from "./components/common/index";
+import { useI18nStore } from "./stores/i18n";
 
 async function init() {
-  // i18n
-  Vue.prototype.i18n = await loadI18nMessages();
+  const app = createApp(OptionsView);
+  const pinia = createPinia();
+  app.use(pinia);
 
-  new Vue({
-    render: (h) => h(OptionsView),
-  }).$mount("#options");
+  // Register common components globally
+  for (const component of CommonComponents) {
+    app.component(component.name, component.component);
+  }
+
+  // Initialize i18n
+  const i18nStore = useI18nStore();
+  await i18nStore.loadMessages();
+
+  app.mount("#options");
+
+  // Set title
+  try {
+    document.title = i18nStore.messages.extName;
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 init();

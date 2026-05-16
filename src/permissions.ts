@@ -1,42 +1,37 @@
-// Vue
-import Vue from "vue";
-import Vuex from "vuex";
+import { createApp } from "vue";
+import { createPinia } from "pinia";
 
-// Components
+import "virtual:uno.css";
+import "./styles/themes.css";
+
 import PermissionsView from "./components/Permissions.vue";
 import CommonComponents from "./components/common/index";
-
-// Other
-import { loadI18nMessages } from "./store/i18n";
-import { Permissions } from "./store/Permissions";
+import { useI18nStore } from "./stores/i18n";
+import { usePermissionsStore } from "./stores/permissions";
 
 async function init() {
-  // i18n
-  Vue.prototype.i18n = await loadI18nMessages();
+  const app = createApp(PermissionsView);
+  const pinia = createPinia();
+  app.use(pinia);
 
-  // Load modules
-  Vue.use(Vuex);
-
-  // Load common components globally
+  // Register common components globally
   for (const component of CommonComponents) {
-    Vue.component(component.name, component.component);
+    app.component(component.name, component.component);
   }
 
-  // State
-  const store = new Vuex.Store({
-    modules: {
-      permissions: await new Permissions().getModule(),
-    },
-  });
+  // Initialize i18n
+  const i18nStore = useI18nStore();
+  await i18nStore.loadMessages();
 
-  const instance = new Vue({
-    render: (h) => h(PermissionsView),
-    store,
-  }).$mount("#permissions");
+  // Initialize permissions store
+  const permissionsStore = usePermissionsStore();
+  await permissionsStore.init();
+
+  app.mount("#permissions");
 
   // Set title
   try {
-    document.title = instance.i18n.extName;
+    document.title = i18nStore.messages.extName;
   } catch (e) {
     console.error(e);
   }

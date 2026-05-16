@@ -12,54 +12,35 @@ export class BrowserStorage {
       managedLocation === StorageLocation.Sync ||
       managedLocation === StorageLocation.Local
     ) {
-      return new Promise((resolve) => {
-        if (UserSettings.items.storageLocation !== managedLocation) {
-          UserSettings.items.storageLocation = managedLocation;
-          UserSettings.commitItems();
-        }
-        resolve(managedLocation);
-        return;
-      });
+      if (UserSettings.items.storageLocation !== managedLocation) {
+        UserSettings.items.storageLocation = managedLocation;
+        UserSettings.commitItems();
+      }
+      return managedLocation;
     } else if (
       UserSettings.items.storageLocation !== StorageLocation.Sync &&
       UserSettings.items.storageLocation !== StorageLocation.Local
     ) {
-      return new Promise((resolve, reject) => {
-        let amountSync: number;
-        let amountLocal: number;
-        chrome.storage.local.get((local) => {
-          amountLocal = Object.keys(local).length;
-          if (local.LocalStorage) {
-            amountLocal--;
-          }
-          try {
-            chrome.storage.sync.get((sync) => {
-              amountSync = Object.keys(sync).length;
-              // If storage location can't be found try to auto-detect storage
-              // location
-              if (amountLocal > amountSync && amountSync === 0) {
-                UserSettings.items.storageLocation = StorageLocation.Local;
-              } else if (amountLocal < amountSync && amountLocal === 0) {
-                UserSettings.items.storageLocation = StorageLocation.Sync;
-              } else {
-                // Use default
-                UserSettings.items.storageLocation = StorageLocation.Sync;
-              }
-              UserSettings.commitItems();
-              resolve(UserSettings.items.storageLocation);
-              return;
-            });
-          } catch (error) {
-            reject(error);
-            return;
-          }
-        });
-      });
+      const local = await chrome.storage.local.get();
+      let amountLocal = Object.keys(local).length;
+      if (local.LocalStorage) {
+        amountLocal--;
+      }
+      const sync = await chrome.storage.sync.get();
+      const amountSync = Object.keys(sync).length;
+      // If storage location can't be found try to auto-detect storage location
+      if (amountLocal > amountSync && amountSync === 0) {
+        UserSettings.items.storageLocation = StorageLocation.Local;
+      } else if (amountLocal < amountSync && amountLocal === 0) {
+        UserSettings.items.storageLocation = StorageLocation.Sync;
+      } else {
+        // Use default
+        UserSettings.items.storageLocation = StorageLocation.Sync;
+      }
+      UserSettings.commitItems();
+      return UserSettings.items.storageLocation;
     } else {
-      return new Promise((resolve) => {
-        resolve(UserSettings.items.storageLocation || StorageLocation.Sync);
-        return;
-      });
+      return UserSettings.items.storageLocation || StorageLocation.Sync;
     }
   }
 
@@ -691,26 +672,21 @@ export class ManagedStorage {
   static get<T>(key: string): T | undefined;
   static get<T>(key: string, defaultValue: T): T;
   static get<T>(key: string, defaultValue?: T) {
-    const managedStoragePromise = new Promise(
-      (resolve: (result: T | undefined) => void) => {
-        if (chrome.storage.managed) {
-          chrome.storage.managed.get((data) => {
-            if (chrome.runtime.lastError) {
-              return resolve(defaultValue);
-            }
-            if (data) {
-              if (data[key]) {
-                return resolve(data[key]);
-              }
-            }
-            return resolve(defaultValue);
-          });
-        } else {
-          // no available in Safari
-          resolve(defaultValue);
-        }
+    const managedStoragePromise = (async () => {
+      if (!chrome.storage.managed) {
+        // not available in Safari
+        return defaultValue;
       }
-    );
+      try {
+        const data = await chrome.storage.managed.get();
+        if (data && data[key]) {
+          return data[key] as T;
+        }
+        return defaultValue;
+      } catch {
+        return defaultValue;
+      }
+    })();
 
     const timeoutPromise = new Promise((resolve) => {
       setTimeout(() => resolve(defaultValue), 10);

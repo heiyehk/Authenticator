@@ -1,10 +1,11 @@
 <template>
-  <div class="text">
+  <div class="p-lg text-text-secondary text-center">
     {{ i18n.loading }}
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
+<script setup lang="ts">
+import { useI18nStore } from "../../stores/i18n";
+import { storeToRefs } from "pinia";
 
-export default Vue.extend({});
+const { messages: i18n } = storeToRefs(useI18nStore());
 </script>

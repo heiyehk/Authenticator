@@ -1,11 +1,11 @@
 {
   "compilerOptions": {
-    "lib": ["ES2020.Promise", "es6", "dom"],
-    "target": "es6",
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "target": "ES2020",
     "strict": true,
-    "module": "es2015",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "rootDir": "src",
-    "moduleResolution": "node",
     "outDir": "build",
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
@@ -17,15 +17,23 @@
     "pretty": true,
     "sourceMap": true,
     "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "jsx": "preserve",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
   },
   "include": [
-    "src/*.ts",
-    "src/**/*"
+    "src/**/*.ts",
+    "src/**/*.d.ts",
+    "src/**/*.vue"
   ],
   "exclude": [
-    "node_modules"
-  ],
-  "vueCompilerOptions": {
-    "target": 2
-  }
+    "node_modules",
+    "dist"
+  ]
 }

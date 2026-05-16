@@ -1,11 +1,13 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 declare module "*.vue" {
-  import Vue from "vue";
-  export default Vue;
+  import { DefineComponent } from "vue";
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  const component: DefineComponent<{}, {}, any>;
+  export default component;
 }
 
 declare module "*.svg" {
-  import { ComponentOptions } from "vue";
-  const a: ComponentOptions<any>;
-  export default a;
+  import { DefineComponent } from "vue";
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  const component: DefineComponent<{}, {}, any>;
+  export default component;
 }

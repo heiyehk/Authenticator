@@ -1,19 +1,23 @@
 <template>
-  <div class="import_file">
-    <label for="import_file">{{ label }}</label>
+  <div class="mx-md my-lg">
+    <label for="import_file" class="block mb-sm text-text">{{ label }}</label>
     <input
       id="import_file"
       type="file"
-      v-on="$listeners"
       :accept="accept"
       :multiple="multiple"
+      @change="emit('change', $event)"
     />
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
+<script setup lang="ts">
+defineProps<{
+  label?: string;
+  multiple?: boolean | string;
+  accept?: string;
+}>();
 
-export default Vue.extend({
-  props: ["label", "multiple", "accept"],
-});
+const emit = defineEmits<{
+  change: [event: Event];
+}>();
 </script>

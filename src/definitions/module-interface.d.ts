@@ -1,34 +1,3 @@
-/* eslint-disable @typescript-eslint/ban-types */
-interface Module {
-  getModule(): Promise<VuexConstructor> | VuexConstructor;
-}
-
-interface VuexConstructor {
-  state?: {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    [key: string]: any;
-  };
-  mutations?: {
-    [key: string]: Function;
-  };
-  actions?: {
-    [key: string]:
-      | Function
-      | {
-          root: boolean;
-          handler: Function;
-        };
-  };
-  getters?: {
-    [key: string]: Function;
-  };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  modules?: Record<string, any>;
-  plugins?: Array<Function>;
-  strict?: boolean;
-  devtools?: boolean;
-}
-
 interface MenuState {
   version: string;
   zoom: number;

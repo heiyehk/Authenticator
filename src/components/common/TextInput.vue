@@ -1,29 +1,36 @@
 <template>
-  <div>
-    <label>{{ label }}</label>
+  <div class="mx-md my-lg">
+    <label class="block mb-xs text-text-secondary text-sm">{{ label }}</label>
     <input
-      :type="type ? type : 'text'"
-      class="input"
-      :value="value"
-      @input="$emit('input', $event.target.value)"
-      @keyup.enter="$emit('enter')"
-      ref="textInput"
+      ref="textInputRef"
+      :type="type || 'text'"
+      class="input-base"
+      :value="modelValue"
+      @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+      @keyup.enter="emit('enter')"
     />
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
+<script setup lang="ts">
+import { ref, onMounted } from "vue";
 
-export default Vue.extend({
-  props: ["label", "value", "type", "autofocus"],
-  mounted() {
-    if (!this.$props.autofocus) {
-      return;
-    }
-    const textInput = this.$refs.textInput;
-    if (textInput instanceof HTMLInputElement) {
-      textInput.focus();
-    }
-  },
+const props = defineProps<{
+  label?: string;
+  modelValue?: string;
+  type?: string;
+  autofocus?: boolean;
+}>();
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  enter: [];
+}>();
+
+const textInputRef = ref<HTMLInputElement | null>(null);
+
+onMounted(() => {
+  if (props.autofocus && textInputRef.value) {
+    textInputRef.value.focus();
+  }
 });
 </script>

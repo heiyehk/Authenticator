@@ -1,82 +1,91 @@
 <template>
-  <div class="header">
-    <span v-on:dblclick="popOut()">{{ i18n.extName }}</span>
-    <div v-show="!isPopup()">
+  <div class="app-header">
+    <span class="font-semibold tracking-wide" @dblclick="popOut()">{{ i18n.extName }}</span>
+    <div v-show="!isPopup">
       <div
-        class="icon"
-        id="i-menu"
-        v-bind:title="i18n.settings"
-        v-on:click="showMenu()"
-        v-show="!style.isEditing"
+        class="icon-action absolute right-md top-[10px]"
+        role="button"
+        :aria-label="i18n.settings"
+        :title="i18n.settings"
+        tabindex="0"
+        @click="showMenu()"
+        @keydown.enter="showMenu()"
+        v-show="!styleStore.style.isEditing"
       >
-        <IconCog />
+        <IconCog aria-hidden="true" />
       </div>
       <div
-        class="icon"
-        id="i-plus"
-        v-bind:title="i18n.add_code"
-        v-on:click="showInfo('AddMethodPage')"
-        v-show="style.isEditing"
+        class="icon-action absolute right-md top-[10px]"
+        role="button"
+        :aria-label="i18n.add_code"
+        :title="i18n.add_code"
+        tabindex="0"
+        @click="showInfo('AddMethodPage')"
+        @keydown.enter="showInfo('AddMethodPage')"
+        v-show="styleStore.style.isEditing"
       >
-        <IconPlus />
+        <IconPlus aria-hidden="true" />
       </div>
       <div
-        class="icon"
-        id="i-lock"
-        v-bind:title="i18n.lock"
-        v-on:click="lock()"
-        v-show="!style.isEditing && !!defaultEncryption"
+        class="icon-action absolute right-[45px] top-[10px]"
+        role="button"
+        :aria-label="i18n.lock"
+        :title="i18n.lock"
+        tabindex="0"
+        @click="lock()"
+        @keydown.enter="lock()"
+        v-show="!styleStore.style.isEditing && !!defaultEncryption"
       >
-        <IconLock />
+        <IconLock aria-hidden="true" />
       </div>
       <div
-        class="icon"
-        id="i-sync"
-        v-bind:style="{
-          left: !!defaultEncryption ? '70px' : '45px',
-        }"
-        v-show="
-          (dropboxToken || driveToken || oneDriveToken) && !style.isEditing
-        "
+        class="icon-base absolute top-[10px]"
+        :style="{ left: !!defaultEncryption ? '70px' : '45px' }"
+        v-show="(dropboxToken || driveToken || oneDriveToken) && !styleStore.style.isEditing"
+        aria-hidden="true"
       >
-        <IconSync />
+        <IconSync aria-hidden="true" />
       </div>
       <div
-        class="icon"
-        id="i-qr"
-        v-bind:title="i18n.add_qr"
-        v-show="!style.isEditing"
-        v-on:click="beginCapture()"
+        class="icon-action absolute left-md top-[10px]"
+        role="button"
+        :aria-label="i18n.add_qr"
+        :title="i18n.add_qr"
+        tabindex="0"
+        v-show="!styleStore.style.isEditing"
+        @click="beginCapture()"
+        @keydown.enter="beginCapture()"
       >
-        <IconScan />
+        <IconScan aria-hidden="true" />
       </div>
       <div
-        class="icon"
-        id="i-edit"
-        v-bind:title="i18n.edit"
-        v-if="!style.isEditing"
-        v-on:click="editEntry()"
+        class="icon-action absolute left-[45px] top-[10px]"
+        role="button"
+        :aria-label="i18n.edit"
+        :title="i18n.edit"
+        tabindex="0"
+        @click="editEntry()"
+        @keydown.enter="editEntry()"
       >
-        <IconPencil />
-      </div>
-      <div
-        class="icon"
-        id="i-edit"
-        v-bind:title="i18n.edit"
-        v-else
-        v-on:click="editEntry()"
-      >
-        <IconCheck />
+        <IconPencil v-if="!styleStore.style.isEditing" aria-hidden="true" />
+        <IconCheck v-else aria-hidden="true" />
       </div>
     </div>
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
-import { mapState } from "vuex";
+<script setup lang="ts">
+import { computed } from "vue";
+import { storeToRefs } from "pinia";
+import { useAccountsStore } from "../../stores/accounts";
+import { useBackupStore } from "../../stores/backup";
+import { useMenuStore } from "../../stores/menu";
+import { useStyleStore } from "../../stores/style";
+import { useCurrentViewStore } from "../../stores/currentView";
+import { useNotificationStore } from "../../stores/notification";
+import { useI18nStore } from "../../stores/i18n";
 import { getCurrentTab, okToInjectContentScript } from "../../utils";
+import { isFirefox } from "../../browser";
 
-// Icons
 import IconCog from "../../../svg/cog.svg";
 import IconLock from "../../../svg/lock.svg";
 import IconSync from "../../../svg/sync.svg";
@@ -84,123 +93,96 @@ import IconScan from "../../../svg/scan.svg";
 import IconPencil from "../../../svg/pencil.svg";
 import IconCheck from "../../../svg/check.svg";
 import IconPlus from "../../../svg/plus.svg";
-import { isFirefox } from "../../browser";
 
-const computedPrototype = [
-  mapState("style", ["style"]),
-  mapState("accounts", ["defaultEncryption"]),
-  mapState("backup", ["driveToken", "dropboxToken", "oneDriveToken"]),
-];
+const accountsStore = useAccountsStore();
+const backupStore = useBackupStore();
+const menuStore = useMenuStore();
+const styleStore = useStyleStore();
+const currentViewStore = useCurrentViewStore();
+const notificationStore = useNotificationStore();
+const { messages: i18n } = storeToRefs(useI18nStore());
 
-let computed = {};
+const { defaultEncryption } = storeToRefs(accountsStore);
+const { dropboxToken, driveToken, oneDriveToken } = storeToRefs(backupStore);
+const { enforcePassword } = storeToRefs(menuStore);
 
-for (const module of computedPrototype) {
-  Object.assign(computed, module);
+const isPopup = computed(() => {
+  const params = new URLSearchParams(document.location.search.substring(1));
+  return params.get("popup");
+});
+
+function popOut() {
+  const windowType = isFirefox ? "detached_panel" : "panel";
+  chrome.windows.create({
+    url: chrome.runtime.getURL("view/popup.html?popup=true"),
+    type: windowType as chrome.windows.createTypeEnum,
+    height: window.innerHeight,
+    width: window.innerWidth,
+  });
+  window.close();
 }
 
-export default Vue.extend({
-  computed,
-  methods: {
-    isPopup() {
-      const params = new URLSearchParams(document.location.search.substring(1));
-      return params.get("popup");
-    },
-    popOut() {
-      let windowType;
-      if (isFirefox) {
-        windowType = "detached_panel";
+function showMenu() {
+  styleStore.showMenu();
+}
+
+function showInfo(page: string) {
+  if (page === "AddMethodPage") {
+    if (enforcePassword.value && !defaultEncryption.value) {
+      page = "SetPasswordPage";
+    }
+  }
+  styleStore.showInfo();
+  currentViewStore.changeView(page);
+}
+
+function editEntry() {
+  styleStore.toggleEdit();
+  accountsStore.filter = false;
+}
+
+function lock() {
+  chrome.runtime.sendMessage({ action: "lock" }, window.close);
+}
+
+async function beginCapture() {
+  if (enforcePassword.value && !defaultEncryption.value) {
+    styleStore.showInfo();
+    currentViewStore.changeView("SetPasswordPage");
+    return;
+  }
+
+  if (accountsStore.currentlyEncrypted) {
+    notificationStore.alert(i18n.value.phrase_incorrect);
+    return;
+  }
+
+  const tab = await getCurrentTab();
+  if (okToInjectContentScript(tab)) {
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id! },
+      files: ["/dist/content.js"],
+    });
+    await chrome.scripting.insertCSS({
+      target: { tabId: tab.id! },
+      files: ["/css/content.css"],
+    });
+
+    if (tab.url?.startsWith("file:")) {
+      if (await notificationStore.confirm(i18n.value.capture_local_file_failed)) {
+        window.open("import.html?QrImport", "_blank");
+        return;
+      }
+    }
+
+    chrome.runtime.sendMessage({ action: "updateContentTab", data: tab });
+    chrome.tabs.sendMessage(tab.id!, { action: "capture" }, (result) => {
+      if (result !== "beginCapture") {
+        notificationStore.alert(i18n.value.capture_failed);
       } else {
-        windowType = "panel";
+        window.close();
       }
-      chrome.windows.create({
-        url: chrome.runtime.getURL("view/popup.html?popup=true"),
-        type: windowType as chrome.windows.createTypeEnum,
-        height: window.innerHeight,
-        width: window.innerWidth,
-      });
-      window.close();
-    },
-    showMenu() {
-      this.$store.commit("style/showMenu");
-    },
-    showInfo(page: string) {
-      if (page === "AddMethodPage") {
-        if (
-          this.$store.state.menu.enforcePassword &&
-          !this.$store.state.accounts.defaultEncryption
-        ) {
-          page = "SetPasswordPage";
-        }
-      }
-      this.$store.commit("style/showInfo");
-      this.$store.commit("currentView/changeView", page);
-    },
-    editEntry() {
-      this.$store.commit("style/toggleEdit");
-      this.$store.commit("accounts/stopFilter");
-    },
-    lock() {
-      chrome.runtime.sendMessage({ action: "lock" }, window.close);
-      return;
-    },
-    async beginCapture() {
-      if (
-        this.$store.state.menu.enforcePassword &&
-        !this.$store.state.accounts.defaultEncryption
-      ) {
-        this.$store.commit("style/showInfo");
-        this.$store.commit("currentView/changeView", "SetPasswordPage");
-        return;
-      }
-
-      if (this.$store.getters["accounts/currentlyEncrypted"]) {
-        this.$store.commit("notification/alert", this.i18n.phrase_incorrect);
-        return;
-      }
-
-      const tab = await getCurrentTab();
-      // Insert content script
-      if (okToInjectContentScript(tab)) {
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ["/dist/content.js"],
-        });
-        await chrome.scripting.insertCSS({
-          target: { tabId: tab.id },
-          files: ["/css/content.css"],
-        });
-
-        if (tab.url?.startsWith("file:")) {
-          if (
-            await this.$store.dispatch(
-              "notification/confirm",
-              this.i18n.capture_local_file_failed
-            )
-          ) {
-            window.open("import.html?QrImport", "_blank");
-            return;
-          }
-        }
-
-        chrome.runtime.sendMessage({ action: "updateContentTab", data: tab });
-        chrome.tabs.sendMessage(tab.id, { action: "capture" }, (result) => {
-          if (result !== "beginCapture") {
-            this.$store.commit("notification/alert", this.i18n.capture_failed);
-          } else {
-            window.close();
-          }
-        });
-      }
-    },
-  },
-  components: {
-    IconCog,
-    IconLock,
-    IconSync,
-    IconScan,
-    IconPencil,
-    IconCheck,
-    IconPlus,
-  },
-});
+    });
+  }
+}
 </script>

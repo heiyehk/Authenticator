@@ -1,45 +1,37 @@
 <template>
-  <div class="advisor">
-    <div v-if="ignoreList.length > 0" class="show-all-insights">
-      <a href="#" v-on:click="clearIgnoreList">{{
-        this.i18n.show_all_insights
-      }}</a>
+  <div class="p-md">
+    <div v-if="ignoreList.length > 0" class="mb-md text-sm">
+      <a href="#" class="text-primary" @click.prevent="clearIgnoreList">
+        {{ i18n.show_all_insights }}
+      </a>
     </div>
-    <div v-if="insights.length === 0" class="no-insight">
-      {{ this.i18n.no_insight_available }}
+    <div v-if="insights.length === 0" class="text-text-secondary text-center py-lg">
+      {{ i18n.no_insight_available }}
     </div>
-    <AdvisorInsight
-      class="insight"
+    <AdvisorInsightComponent
+      class="mb-md p-md border border-border rounded-sm"
       v-for="insight in insights"
       :key="insight.id"
-      v-bind:insight="insight"
-      v-bind:level="insight.level"
+      :insight="insight"
     />
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
-import AdvisorInsight from "./AdvisorInsight.vue";
+<script setup lang="ts">
+import { onMounted } from "vue";
+import { storeToRefs } from "pinia";
+import { useAdvisorStore } from "../../stores/advisor";
+import { useI18nStore } from "../../stores/i18n";
+import AdvisorInsightComponent from "./AdvisorInsight.vue";
 
-export default Vue.extend({
-  mounted: function () {
-    this.$store.commit("advisor/updateInsight");
-  },
-  computed: {
-    insights: function () {
-      return this.$store.state.advisor.insights;
-    },
-    ignoreList: function () {
-      return this.$store.state.advisor.ignoreList;
-    },
-  },
-  components: {
-    AdvisorInsight,
-  },
-  methods: {
-    clearIgnoreList: function () {
-      this.$store.commit("advisor/clearIgnoreList");
-    },
-  },
+const advisorStore = useAdvisorStore();
+const { insights, ignoreList } = storeToRefs(advisorStore);
+const { messages: i18n } = storeToRefs(useI18nStore());
+
+onMounted(() => {
+  advisorStore.updateInsights();
 });
+
+function clearIgnoreList() {
+  advisorStore.clearIgnoreList();
+}
 </script>

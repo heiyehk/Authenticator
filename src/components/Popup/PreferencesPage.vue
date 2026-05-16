@@ -1,10 +1,6 @@
 <template>
   <div>
-    <a-select-input
-      :label="i18n.theme"
-      v-model="theme"
-      style="margin-left: 10px"
-    >
+    <a-select-input :label="i18n.theme" v-model="theme">
       <option value="normal">{{ i18n.theme_light }}</option>
       <option value="dark">{{ i18n.theme_dark }}</option>
       <option value="simple">{{ i18n.theme_simple }}</option>
@@ -12,11 +8,7 @@
       <option value="accessibility">{{ i18n.theme_high_contrast }}</option>
       <option value="flat">{{ i18n.theme_flat }}</option>
     </a-select-input>
-    <a-select-input
-      :label="i18n.scale"
-      v-model="zoom"
-      style="margin-left: 10px"
-    >
+    <a-select-input :label="i18n.scale" v-model="zoom">
       <option value="125">125%</option>
       <option value="100">100%</option>
       <option value="90">90%</option>
@@ -33,176 +25,138 @@
     <a-toggle-input
       :label="i18n.browser_sync"
       v-model="browserSync"
-      :disabled="storageArea"
-      @change="migrateStorage()"
+      :disabled="!!storageArea"
+      @update:model-value="migrateStorage()"
     />
     <a-toggle-input :label="i18n.smart_filter" v-model="smartFilter" />
     <a-toggle-input
       :label="i18n.enable_context_menu"
       v-model="enableContextMenu"
-      @change="requireContextMenuPermission()"
+      @update:model-value="requireContextMenuPermission()"
       v-if="isSupported"
     />
-    <div class="control-group" v-show="!!defaultEncryption">
-      <label class="combo-label">{{ i18n.autolock }}</label>
+    <div class="flex items-center gap-sm mx-md my-lg" v-show="!!defaultEncryption">
+      <label class="text-text-secondary whitespace-nowrap">{{ i18n.autolock }}</label>
       <input
-        class="input"
+        class="border border-border rounded-sm px-sm py-xs w-[70px] text-center bg-surface text-text"
         type="number"
         min="0"
-        style="width: 70px; text-align: center"
         v-model="autolock"
         :disabled="Boolean(enforceAutolock)"
       />
-      <span class="combo-label" style="margin-left: 0; margin-right: 20px">{{
-        i18n.minutes
-      }}</span>
+      <span class="text-text-secondary">{{ i18n.minutes }}</span>
     </div>
     <a-button @click="popOut()">{{ i18n.popout }}</a-button>
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
+<script setup lang="ts">
+import { ref, computed, onMounted } from "vue";
+import { storeToRefs } from "pinia";
+import { useAccountsStore } from "../../stores/accounts";
+import { useMenuStore } from "../../stores/menu";
+import { useStyleStore } from "../../stores/style";
+import { useCurrentViewStore } from "../../stores/currentView";
+import { useNotificationStore } from "../../stores/notification";
+import { useI18nStore } from "../../stores/i18n";
 import { isFirefox, isSafari } from "../../browser";
 import { UserSettings } from "../../models/settings";
 
-export default Vue.extend({
-  computed: {
-    zoom: {
-      get(): number {
-        return this.$store.state.menu.zoom;
-      },
-      set(zoom: number) {
-        this.$store.commit("menu/setZoom", zoom);
-      },
-    },
-    useAutofill: {
-      get(): boolean {
-        return this.$store.state.menu.useAutofill;
-      },
-      set(useAutofill: boolean) {
-        this.$store.commit("menu/setAutofill", useAutofill);
-      },
-    },
-    smartFilter: {
-      get(): boolean {
-        return this.$store.state.menu.smartFilter;
-      },
-      set(smartFilter: boolean) {
-        this.$store.commit("menu/setSmartFilter", smartFilter);
-        this.$store.commit(
-          "notification/alert",
-          this.i18n.activate_auto_filter
-        );
-      },
-    },
-    enableContextMenu: {
-      get(): boolean {
-        return this.$store.state.menu.enableContextMenu;
-      },
-      set(enableContextMenu: boolean) {
-        this.$store.commit("menu/setEnableContextMenu", enableContextMenu);
-      },
-    },
-    theme: {
-      get(): string {
-        return this.$store.state.menu.theme;
-      },
-      set(theme: string) {
-        this.$store.commit("menu/setTheme", theme);
-      },
-    },
-    defaultEncryption(): string {
-      return this.$store.state.accounts.defaultEncryption;
-    },
-    enforceAutolock() {
-      return this.$store.state.menu.enforceAutolock;
-    },
-    autolock: {
-      get(): number {
-        if (this.$store.state.menu.enforceAutolock) {
-          return this.$store.state.menu.enforceAutolock;
-        } else {
-          return this.$store.state.menu.autolock;
-        }
-      },
-      set(autolock: number) {
-        this.$store.commit("menu/setAutolock", autolock);
-        chrome.runtime.sendMessage({ action: "resetAutolock" });
-      },
-    },
-    storageArea() {
-      return this.$store.state.menu.storageArea;
-    },
-    browserSync: {
-      get(): boolean {
-        return this.newStorageLocation === "sync";
-      },
-      set(value) {
-        this.newStorageLocation = value ? "sync" : "local";
-      },
-    },
-    isSupported: {
-      get(): boolean {
-        return !isFirefox && !isSafari;
-      },
-    },
-  },
-  data() {
-    return {
-      newStorageLocation: "",
-    };
-  },
-  created() {
-    UserSettings.updateItems().then(() => {
-      this.newStorageLocation =
-        this.$store.state.menu.storageArea ||
-        UserSettings.items.storageLocation;
-    });
-  },
-  methods: {
-    popOut() {
-      let windowType;
-      if (isFirefox) {
-        windowType = "detached_panel";
-      } else {
-        windowType = "panel";
-      }
-      chrome.windows.create({
-        url: chrome.runtime.getURL("view/popup.html?popup=true"),
-        type: windowType as chrome.windows.createTypeEnum,
-        height: window.innerHeight,
-        width: window.innerWidth,
-      });
-    },
-    migrateStorage() {
-      this.$store.commit("currentView/changeView", "LoadingPage");
-      this.$store
-        .dispatch("accounts/migrateStorage", this.newStorageLocation)
-        .then((m) => {
-          this.$store.commit("notification/alert", this.i18n[m]);
-          this.$store.commit("currentView/changeView", "PreferencesPage");
-        }),
-        (r: string) => {
-          this.$store.commit("notification/alert", this.i18n.updateFailure + r);
-          this.$store.commit("currentView/changeView", "PreferencesPage");
-        };
-    },
-    requireContextMenuPermission() {
-      chrome.permissions.request(
-        {
-          permissions: ["contextMenus"],
-        },
-        (granted) => {
-          if (!granted) {
-            this.enableContextMenu = false;
-            return;
-          }
-          chrome.runtime.sendMessage({
-            action: "updateContextMenu",
-          });
-        }
-      );
-    },
+const accountsStore = useAccountsStore();
+const menuStore = useMenuStore();
+const styleStore = useStyleStore();
+const currentViewStore = useCurrentViewStore();
+const notificationStore = useNotificationStore();
+const { messages: i18n } = storeToRefs(useI18nStore());
+
+const { defaultEncryption } = storeToRefs(accountsStore);
+const { enforceAutolock, storageArea } = storeToRefs(menuStore);
+
+const isSupported = !isFirefox && !isSafari;
+const newStorageLocation = ref("");
+
+const zoom = computed({
+  get: () => String(menuStore.zoom),
+  set: (v: string) => menuStore.setZoom(Number(v)),
+});
+
+const useAutofill = computed({
+  get: () => menuStore.useAutofill,
+  set: (v: boolean) => menuStore.setAutofill(v),
+});
+
+const smartFilter = computed({
+  get: () => menuStore.smartFilter,
+  set: (v: boolean) => {
+    menuStore.setSmartFilter(v);
+    notificationStore.alert(i18n.value.activate_auto_filter);
   },
 });
+
+const enableContextMenu = computed({
+  get: () => menuStore.enableContextMenu,
+  set: (v: boolean) => menuStore.setEnableContextMenu(v),
+});
+
+const theme = computed({
+  get: () => menuStore.theme,
+  set: (v: string) => menuStore.setTheme(v),
+});
+
+const autolock = computed({
+  get: () => {
+    if (menuStore.enforceAutolock) return String(menuStore.enforceAutolock);
+    return String(menuStore.autolock);
+  },
+  set: (v: string) => {
+    menuStore.setAutolock(Number(v));
+    chrome.runtime.sendMessage({ action: "resetAutolock" });
+  },
+});
+
+const browserSync = computed({
+  get: () => newStorageLocation.value === "sync",
+  set: (v: boolean) => {
+    newStorageLocation.value = v ? "sync" : "local";
+  },
+});
+
+onMounted(async () => {
+  await UserSettings.updateItems();
+  newStorageLocation.value =
+    menuStore.storageArea || UserSettings.items.storageLocation || "local";
+});
+
+function popOut() {
+  const windowType = isFirefox ? "detached_panel" : "panel";
+  chrome.windows.create({
+    url: chrome.runtime.getURL("view/popup.html?popup=true"),
+    type: windowType as chrome.windows.createTypeEnum,
+    height: window.innerHeight,
+    width: window.innerWidth,
+  });
+}
+
+async function migrateStorage() {
+  currentViewStore.changeView("LoadingPage");
+  try {
+    const m = await accountsStore.migrateStorage(newStorageLocation.value);
+    notificationStore.alert(i18n.value[m]);
+  } catch (r) {
+    notificationStore.alert(i18n.value.updateFailure + String(r));
+  }
+  currentViewStore.changeView("PreferencesPage");
+}
+
+function requireContextMenuPermission() {
+  chrome.permissions.request(
+    { permissions: ["contextMenus"] },
+    (granted) => {
+      if (!granted) {
+        menuStore.setEnableContextMenu(false);
+        return;
+      }
+      chrome.runtime.sendMessage({ action: "updateContextMenu" });
+    }
+  );
+}
 </script>

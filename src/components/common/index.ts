@@ -5,6 +5,8 @@ import SelectInput from "./SelectInput.vue";
 import ToggleInput from "./ToggleInput.vue";
 import FileInput from "./FileInput.vue";
 
+export { ButtonInput, ButtonLink, TextInput, SelectInput, ToggleInput, FileInput };
+
 export default [
   { name: "a-button", component: ButtonInput },
   { name: "a-button-link", component: ButtonLink },

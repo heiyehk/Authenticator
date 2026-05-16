@@ -1,84 +1,70 @@
 <template>
-  <div id="import" class="theme-normal">
+  <div class="theme-normal p-lg max-w-[600px] mx-auto">
     <div v-if="!shouldShowPassphrase">
-      <div class="import_tab">
-        <input
-          type="radio"
-          id="import_file_radio"
-          value="FileImport"
-          v-model="importType"
-        />
-        <label for="import_file_radio">{{ i18n.import_backup_file }}</label>
-        <input
-          type="radio"
-          id="import_qr_radio"
-          value="QrImport"
-          v-model="importType"
-        />
-        <label for="import_qr_radio">{{ i18n.import_backup_qr }}</label>
-        <input
-          type="radio"
-          id="import_code_radio"
-          value="TextImport"
-          v-model="importType"
-        />
-        <label for="import_code_radio">{{ i18n.import_backup_code }}</label>
+      <div class="flex gap-md mb-lg border-b border-border pb-md">
+        <label class="flex items-center gap-xs cursor-pointer text-sm">
+          <input type="radio" value="FileImport" v-model="importType" />
+          {{ i18n.import_backup_file }}
+        </label>
+        <label class="flex items-center gap-xs cursor-pointer text-sm">
+          <input type="radio" value="QrImport" v-model="importType" />
+          {{ i18n.import_backup_qr }}
+        </label>
+        <label class="flex items-center gap-xs cursor-pointer text-sm">
+          <input type="radio" value="TextImport" v-model="importType" />
+          {{ i18n.import_backup_code }}
+        </label>
       </div>
       <div>
-        <p id="import_info">
+        <p class="text-sm text-text-secondary mb-md">
           {{ i18n.otp_backup_inform }}
-          <a href="https://otp.ee/otpbackup" target="_blank">{{
-            i18n.otp_backup_learn
-          }}</a>
+          <a href="https://otp.ee/otpbackup" target="_blank" class="text-primary">
+            {{ i18n.otp_backup_learn }}
+          </a>
         </p>
       </div>
-      <component v-bind:is="importType" />
+      <component :is="currentComponent" />
     </div>
-    <div v-if="shouldShowPassphrase" class="error_password">
+    <div v-if="shouldShowPassphrase" class="text-error p-md">
       {{ i18n.import_error_password }}
     </div>
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
+<script setup lang="ts">
+import { ref, computed, onMounted, inject } from "vue";
+import { storeToRefs } from "pinia";
+import { useI18nStore } from "../stores/i18n";
 import FileImport from "./Import/FileImport.vue";
 import QrImport from "./Import/QrImport.vue";
 import TextImport from "./Import/TextImport.vue";
 
-export default Vue.extend({
-  data: function () {
-    const query = location.search ? location.search.substr(1) : "";
-    const importType = ["FileImport", "QrImport", "TextImport"].includes(query)
-      ? query
-      : "FileImport";
-    return {
-      importType,
-      shouldShowPassphrase: shouldShowPassphrase(this.$entries),
-    };
-  },
-  components: {
-    FileImport,
-    QrImport,
-    TextImport,
-  },
-  mounted() {
-    chrome.runtime.onMessage.addListener((event) => {
-      if (event.action === "stopImport") {
-        this.shouldShowPassphrase = true;
-      }
+const { messages: i18n } = storeToRefs(useI18nStore());
 
-      // https://stackoverflow.com/a/56483156
-      return true;
-    });
-  },
-});
+const entries = inject<OTPEntryInterface[]>("entries", []);
 
-function shouldShowPassphrase(entries: OTPEntryInterface[]) {
+const query = location.search ? location.search.substr(1) : "";
+const importType = ref(
+  ["FileImport", "QrImport", "TextImport"].includes(query) ? query : "FileImport"
+);
+
+const shouldShowPassphrase = ref(checkShouldShowPassphrase());
+
+const componentMap: Record<string, any> = { FileImport, QrImport, TextImport };
+const currentComponent = computed(() => componentMap[importType.value] || FileImport);
+
+function checkShouldShowPassphrase() {
   for (const entry of entries) {
-    if (!entry.secret) {
-      return true;
-    }
+    if (!entry.secret) return true;
   }
   return false;
 }
+
+onMounted(() => {
+  chrome.runtime.onMessage.addListener((event) => {
+    if (event.action === "stopImport") {
+      shouldShowPassphrase.value = true;
+    }
+    return true;
+  });
+});
 </script>

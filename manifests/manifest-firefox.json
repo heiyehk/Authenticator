@@ -41,7 +41,7 @@
     "open_in_tab": false
   },
   "permissions": ["activeTab", "storage", "identity", "alarms", "scripting"],
-  "optional_permissions": ["clipboardWrite"],
+  "optional_permissions": ["clipboardWrite", "contextMenus"],
   "host_permissions": [
     "https://www.google.com/",
     "https://*.dropboxapi.com/*",

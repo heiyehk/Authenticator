@@ -1,10 +1,9 @@
 <template>
   <div>
-    <p style="margin: 10px 20px 20px 20px">
+    <p class="mx-xl my-md text-sm text-text-secondary">
       {{ i18n.import_backup_qr_in_batches }}
     </p>
     <a-file-input
-      button-type="file"
       accept="image/*"
       @change="importQr($event, true)"
       multiple="true"
@@ -12,85 +11,61 @@
     />
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
-// @ts-ignore
+<script setup lang="ts">
+import { inject } from "vue";
+import { storeToRefs } from "pinia";
+// @ts-expect-error - qrcode-reader has no type declarations
 import QRCode from "qrcode-reader";
 import jsQR from "jsqr";
 import { getEntryDataFromOTPAuthPerLine } from "../../import";
 import { EntryStorage } from "../../models/storage";
 import { Encryption } from "../../models/encryption";
+import { useI18nStore } from "../../stores/i18n";
 
-export default Vue.extend({
-  methods: {
-    async importQr(event: Event, closeWindow: Boolean) {
-      const target = event.target as HTMLInputElement;
-      if (!target || !target.files) {
-        return;
-      }
-      if (target.files.length) {
-        const otpUrlList: string[] = [];
-        let hasFailedResults = false;
-        for (let fileIndex = 0; fileIndex < target.files.length; fileIndex++) {
-          const file = target.files[fileIndex];
-          const otpUrl = await getOtpUrlFromQrFile(file);
-          if (otpUrl !== null) {
-            otpUrlList.push(otpUrl);
-          } else {
-            hasFailedResults = true;
-          }
-        }
+const { messages: i18n } = storeToRefs(useI18nStore());
+const encryption = inject<Encryption>("encryption");
 
-        const result = await getEntryDataFromOTPAuthPerLine(
-          otpUrlList.join("\n")
-        );
-
-        let importData: {
-          // @ts-ignore
-          key?: { enc: string; hash: string };
-          [hash: string]: RawOTPStorage;
-        } = result.exportData;
-
-        const { failedCount, succeededCount } = result;
-
-        let decryptedFileData: { [hash: string]: RawOTPStorage } = importData;
-
-        if (Object.keys(decryptedFileData).length) {
-          await EntryStorage.import(
-            this.$encryption as Encryption,
-            decryptedFileData
-          );
-
-          if (hasFailedResults) {
-            alert(this.i18n.import_backup_qr_partly_failed);
-          } else if (failedCount && succeededCount) {
-            alert(this.i18n.migration_partly_fail);
-          } else if (succeededCount) {
-            alert(this.i18n.updateSuccess);
-          } else {
-            alert(this.i18n.migration_fail);
-          }
-
-          if (closeWindow) {
-            window.close();
-          }
-        } else {
-          alert(this.i18n.errorqr);
-          if (closeWindow) {
-            window.close();
-          }
-        }
+async function importQr(event: Event, closeWindow: boolean) {
+  const target = event.target as HTMLInputElement;
+  if (!target || !target.files) return;
+  if (target.files.length) {
+    const otpUrlList: string[] = [];
+    let hasFailedResults = false;
+    for (let fileIndex = 0; fileIndex < target.files.length; fileIndex++) {
+      const file = target.files[fileIndex];
+      const otpUrl = await getOtpUrlFromQrFile(file);
+      if (otpUrl !== null) {
+        otpUrlList.push(otpUrl);
       } else {
-        alert(this.i18n.updateFailure);
-        if (closeWindow) {
-          window.alert(this.i18n.updateFailure);
-          window.close();
-        }
+        hasFailedResults = true;
       }
-      return;
-    },
-  },
-});
+    }
+
+    const result = await getEntryDataFromOTPAuthPerLine(otpUrlList.join("\n"));
+    const decryptedFileData = result.exportData;
+    const { failedCount, succeededCount } = result;
+
+    if (Object.keys(decryptedFileData).length) {
+      await EntryStorage.import(encryption as Encryption, decryptedFileData);
+      if (hasFailedResults) {
+        alert(i18n.value.import_backup_qr_partly_failed);
+      } else if (failedCount && succeededCount) {
+        alert(i18n.value.migration_partly_fail);
+      } else if (succeededCount) {
+        alert(i18n.value.updateSuccess);
+      } else {
+        alert(i18n.value.migration_fail);
+      }
+      if (closeWindow) window.close();
+    } else {
+      alert(i18n.value.errorqr);
+      if (closeWindow) window.close();
+    }
+  } else {
+    alert(i18n.value.updateFailure);
+    if (closeWindow) window.close();
+  }
+}
 
 async function getOtpUrlFromQrFile(file: File): Promise<string | null> {
   return new Promise((resolve) => {
@@ -100,42 +75,19 @@ async function getOtpUrlFromQrFile(file: File): Promise<string | null> {
       const qrReader = new QRCode();
       qrReader.callback = (
         error: string,
-        text: {
-          result: string;
-          points: Array<{
-            x: number;
-            y: number;
-            count: number;
-            estimatedModuleSize: number;
-          }>;
-        }
+        text: { result: string; points: any[] }
       ) => {
         if (error) {
           console.error(error);
-
-          const image: HTMLImageElement = document.createElement("img");
+          const image = document.createElement("img");
           image.onload = () => {
-            const canvas: HTMLCanvasElement = document.createElement("canvas");
-            const ctx: CanvasRenderingContext2D = canvas.getContext(
-              "2d"
-            ) as CanvasRenderingContext2D;
-
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d")!;
             canvas.width = image.width;
             canvas.height = image.height;
             ctx.drawImage(image, 0, 0);
-
-            const qrImageData = ctx.getImageData(
-              0,
-              0,
-              canvas.width,
-              canvas.height
-            );
-            const jsQrCode = jsQR(
-              qrImageData.data,
-              canvas.width,
-              canvas.height
-            );
-
+            const qrImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const jsQrCode = jsQR(qrImageData.data, canvas.width, canvas.height);
             if (jsQrCode && jsQrCode.data) {
               if (
                 jsQrCode.data.indexOf("otpauth://") !== 0 &&

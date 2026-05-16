@@ -21,6 +21,10 @@ interface UserSettingsData {
   oneDriveRefreshToken?: string;
   oneDriveToken?: string;
   storageLocation?: StorageLocation;
+  webdavServerUrl?: string;
+  webdavUsername?: string;
+  webdavPassword?: string;
+  webdavEncrypted?: boolean;
 
   // syncable settings
   advisorIgnoreList?: string[];
@@ -51,6 +55,10 @@ const LocalUserSettingsDataKeys = [
   "oneDriveRefreshToken",
   "oneDriveToken",
   "storageLocation",
+  "webdavServerUrl",
+  "webdavUsername",
+  "webdavPassword",
+  "webdavEncrypted",
 ];
 
 export class UserSettings {
@@ -184,7 +192,8 @@ type BooleanOption =
   | "oneDriveBusiness"
   | "oneDriveEncrypted"
   | "oneDriveRevoked"
-  | "smartFilter";
+  | "smartFilter"
+  | "webdavEncrypted";
 
 type NumberOption = "autolock" | "lastRemindingBackupTime" | "offset" | "zoom";
 
@@ -202,6 +211,7 @@ function isBooleanOption(key: string): key is BooleanOption {
     "oneDriveEncrypted",
     "oneDriveRevoked",
     "smartFilter",
+    "webdavEncrypted",
   ].includes(key);
 }
 

@@ -1,25 +1,24 @@
-// Vue
-import Vue from "vue";
-import Vuex from "vuex";
-import { Vue2Dragula } from "vue2-dragula";
+import { createApp } from "vue";
+import { createPinia } from "pinia";
 
-// Components
+import "virtual:uno.css";
+import "./styles/themes.css";
+
 import Popup from "./components/Popup.vue";
 import CommonComponents from "./components/common/index";
 
-// Other
-import { loadI18nMessages } from "./store/i18n";
-import { Style } from "./store/Style";
-import { Accounts } from "./store/Accounts";
-import { Backup } from "./store/Backup";
-import { CurrentView } from "./store/CurrentView";
-import { Menu } from "./store/Menu";
-import { Notification } from "./store/Notification";
-import { Qr } from "./store/Qr";
-import { Advisor } from "./store/Advisor";
+import { useAccountsStore } from "./stores/accounts";
+import { useBackupStore } from "./stores/backup";
+import { useMenuStore } from "./stores/menu";
+import { useNotificationStore } from "./stores/notification";
+import { useStyleStore } from "./stores/style";
+import { useCurrentViewStore } from "./stores/currentView";
+import { useI18nStore } from "./stores/i18n";
+import { useAdvisorStore } from "./stores/advisor";
 import { Dropbox, Drive, OneDrive } from "./models/backup";
 import { syncTimeWithGoogle } from "./syncTime";
 import { StorageLocation, UserSettings } from "./models/settings";
+import { runStorageMigration } from "./models/storageMigration";
 
 async function migrateLocalStorageToBrowserStorage() {
   if (localStorage.length > 0) {
@@ -32,89 +31,98 @@ async function migrateLocalStorageToBrowserStorage() {
 
 async function init() {
   await migrateLocalStorageToBrowserStorage();
-  await UserSettings.updateItems();
 
-  // Add globals
-  Vue.prototype.i18n = await loadI18nMessages();
-
-  // Load modules
-  Vue.use(Vuex);
-  Vue.use(Vue2Dragula);
-
-  // Load common components globally
-  for (const component of CommonComponents) {
-    Vue.component(component.name, component.component);
+  // Run storage migration for Vue 2 → Vue 3 upgrade compatibility
+  const migrationResult = await runStorageMigration();
+  if (!migrationResult.success) {
+    console.error(
+      "[Popup] Storage migration failed:",
+      migrationResult.error
+    );
+    // Continue initialization - stores will still attempt to read data.
+    // The error notification will be shown after stores are initialized.
   }
 
-  // State
-  const store = new Vuex.Store({
-    modules: {
-      accounts: await new Accounts().getModule(),
-      advisor: await new Advisor().getModule(),
-      backup: await new Backup().getModule(),
-      currentView: new CurrentView().getModule(),
-      menu: await new Menu().getModule(),
-      notification: new Notification().getModule(),
-      qr: new Qr().getModule(),
-      style: new Style().getModule(),
-    },
-  });
+  await UserSettings.updateItems();
 
-  // Render
-  const instance = new Vue({
-    render: (h) => h(Popup),
-    store,
-    mounted() {
-      // Update time based entries' codes
-      this.$store.commit("accounts/updateCodes");
-      setInterval(() => {
-        this.$store.commit("accounts/updateCodes");
-      }, 1000);
-    },
-  }).$mount("#authenticator");
+  const app = createApp(Popup);
+  const pinia = createPinia();
+  app.use(pinia);
+
+  // Register common components globally
+  for (const component of CommonComponents) {
+    app.component(component.name, component.component);
+  }
+
+  // Initialize stores
+  const i18nStore = useI18nStore();
+  await i18nStore.loadMessages();
+
+  const accountsStore = useAccountsStore();
+  const backupStore = useBackupStore();
+  const menuStore = useMenuStore();
+  const advisorStore = useAdvisorStore();
+  const styleStore = useStyleStore();
+  const notificationStore = useNotificationStore();
+  const currentViewStore = useCurrentViewStore();
+
+  await accountsStore.init();
+  await backupStore.init();
+  await menuStore.init();
+  await advisorStore.init();
+
+  // Show migration error notification if migration failed
+  if (!migrationResult.success) {
+    notificationStore.alert(
+      migrationResult.error
+        ? `Data migration failed: ${migrationResult.error}. Your data has been preserved.`
+        : "Data migration failed. Your data has been preserved."
+    );
+  }
+
+  // Mount
+  const instance = app.mount("#authenticator");
+
+  // Update time based entries' codes
+  accountsStore.updateCodes();
+  setInterval(() => {
+    accountsStore.updateCodes();
+  }, 1000);
 
   // Prompt for password if needed
-  if (instance.$store.state.accounts.shouldShowPassphrase) {
-    // If we have cached password, use that
-    if (instance.$store.state.accounts.defaultEncryption) {
-      instance.$store.commit("currentView/changeView", "LoadingPage");
-      await instance.$store.dispatch("accounts/updateEntries");
+  if (accountsStore.shouldShowPassphrase) {
+    if (accountsStore.defaultEncryption) {
+      const currentViewStore = useCurrentViewStore();
+      currentViewStore.changeView("LoadingPage");
+      await accountsStore.updateEntries();
     } else {
-      instance.$store.commit("style/showInfo", true);
-      instance.$store.commit("currentView/changeView", "EnterPasswordPage");
+      styleStore.showInfo(true);
+      const currentViewStore = useCurrentViewStore();
+      currentViewStore.changeView("EnterPasswordPage");
     }
   } else {
-    // Set init complete if no encryption is present, otherwise this will be set in updateEntries.
-    instance.$store.commit("accounts/initComplete");
+    accountsStore.initComplete = true;
   }
 
   // Auto focus on first entry
-  document.querySelector<HTMLAnchorElement>("a.entry[tabindex='0']")?.focus();
+  document.querySelector<HTMLAnchorElement>("a[data-x-role='entry'][tabindex='0']")?.focus();
 
   // Set document title
   try {
-    document.title = instance.i18n.extName;
+    document.title = i18nStore.messages.extName;
   } catch (e) {
     console.error(e);
   }
 
   // Warn if legacy password is set
   if (UserSettings.items.encodedPhrase) {
-    instance.$store.commit(
-      "notification/alert",
-      instance.i18n.local_passphrase_warning
-    );
+    notificationStore.alert(i18nStore.messages.local_passphrase_warning);
   }
 
   // Backup reminder / run backup
   const backupReminder = setInterval(() => {
-    if (instance.$store.state.accounts.entries.length === 0) {
-      return;
-    }
-
-    if (instance.$store.getters["accounts/currentlyEncrypted"]) {
-      return;
-    }
+    if (accountsStore.entries.length === 0) return;
+    if (accountsStore.currentlyEncrypted) return;
 
     clearInterval(backupReminder);
 
@@ -126,43 +134,27 @@ async function init() {
       clientTime - Number(UserSettings.items.lastRemindingBackupTime) >= 30 ||
       clientTime - Number(UserSettings.items.lastRemindingBackupTime) < 0
     ) {
-      runScheduledBackup(clientTime, instance);
+      runScheduledBackup(clientTime);
     }
-    return;
   }, 5000);
 
   // Open search if '/' is pressed
-  document.addEventListener(
-    "keyup",
-    (e) => {
-      if (e.key === "/") {
-        if (instance.$store.getters["style/isMenuShown"]) {
-          return;
-        }
-        instance.$store.commit("accounts/stopFilter");
-        // It won't focus the texfield if vue unhides the div
-        instance.$store.commit("accounts/showSearch");
-        const searchDiv = document.getElementById("search");
-        const searchInput = document.getElementById("searchInput");
-        if (!searchInput || !searchDiv) {
-          return;
-        }
-        searchDiv.style.display = "block";
-        searchInput.focus();
-      }
-    },
-    false
-  );
+  document.addEventListener("keyup", (e) => {
+    if (e.key === "/") {
+      if (styleStore.isMenuShown) return;
+      accountsStore.filter = false;
+      accountsStore.showSearch = true;
+      const searchInput = document.getElementById("searchInput");
+      if (searchInput) searchInput.focus();
+    }
+  }, false);
 
   // Show search box if more than 10 entries
   if (
-    instance.$store.state.accounts.entries.length >= 10 &&
-    !(
-      instance.$store.getters["accounts/shouldFilter"] &&
-      instance.$store.state.accounts.filter
-    )
+    accountsStore.entries.length >= 10 &&
+    !(accountsStore.shouldFilter && accountsStore.filter)
   ) {
-    instance.$store.commit("accounts/showSearch");
+    accountsStore.showSearch = true;
   }
 
   const query = new URLSearchParams(document.location.search.substring(1));
@@ -175,11 +167,8 @@ async function init() {
       window.innerHeight !== correctHeight ||
       window.innerWidth !== correctWidth
     ) {
-      // window update to correct size
-      const adjustedHeight =
-        correctHeight + (window.outerHeight - window.innerHeight);
-      const adjustedWidth =
-        correctWidth + (window.outerWidth - window.innerWidth);
+      const adjustedHeight = correctHeight + (window.outerHeight - window.innerHeight);
+      const adjustedWidth = correctWidth + (window.outerWidth - window.innerWidth);
       chrome.windows.update(chrome.windows.WINDOW_ID_CURRENT, {
         height: adjustedHeight,
         width: adjustedWidth,
@@ -187,21 +176,24 @@ async function init() {
     }
   }
 
-  // TODO: give an option for this
+  // Sync time with Google if permission granted
   chrome.permissions.contains(
     { origins: ["https://www.google.com/"] },
     (hasPermission) => {
-      if (hasPermission) {
-        syncTimeWithGoogle();
-      }
+      if (hasPermission) syncTimeWithGoogle();
     }
   );
 }
 
 init();
 
-async function runScheduledBackup(clientTime: number, instance: Vue) {
-  if (instance.$store.state.backup.dropboxToken) {
+async function runScheduledBackup(clientTime: number) {
+  const accountsStore = useAccountsStore();
+  const backupStore = useBackupStore();
+  const notificationStore = useNotificationStore();
+  const i18nStore = useI18nStore();
+
+  if (backupStore.dropboxToken) {
     chrome.permissions.contains(
       { origins: ["https://*.dropboxapi.com/*"] },
       async (hasPermission) => {
@@ -209,38 +201,27 @@ async function runScheduledBackup(clientTime: number, instance: Vue) {
           try {
             const dropbox = new Dropbox();
             const res = await dropbox.upload(
-              instance.$store.state.accounts.encryption.get(
-                instance.$store.state.accounts.defaultEncryption
-              )
+              accountsStore.encryption.get(accountsStore.defaultEncryption)
             );
             if (res) {
-              // we have uploaded backup to Dropbox
-              // no need to remind
               UserSettings.items.lastRemindingBackupTime = clientTime;
               UserSettings.commitItems();
               return;
             } else if (UserSettings.items.dropboxRevoked === true) {
-              instance.$store.commit(
-                "notification/alert",
-                chrome.i18n.getMessage("token_revoked", ["Dropbox"])
-              );
+              notificationStore.alert(chrome.i18n.getMessage("token_revoked", ["Dropbox"]));
               UserSettings.items.dropboxRevoked = undefined;
               UserSettings.removeItem("dropboxRevoked");
             }
-          } catch (error) {
-            // ignore
-          }
+          } catch { /* ignore */ }
         }
-        instance.$store.commit(
-          "notification/alert",
-          instance.i18n.remind_backup
-        );
+        notificationStore.alert(i18nStore.messages.remind_backup);
         UserSettings.items.lastRemindingBackupTime = clientTime;
         UserSettings.commitItems();
       }
     );
   }
-  if (instance.$store.state.backup.driveToken) {
+
+  if (backupStore.driveToken) {
     chrome.permissions.contains(
       {
         origins: [
@@ -253,36 +234,27 @@ async function runScheduledBackup(clientTime: number, instance: Vue) {
           try {
             const drive = new Drive();
             const res = await drive.upload(
-              instance.$store.state.accounts.encryption.get(
-                instance.$store.state.accounts.defaultEncryption
-              )
+              accountsStore.encryption.get(accountsStore.defaultEncryption)
             );
             if (res) {
               UserSettings.items.lastRemindingBackupTime = clientTime;
               UserSettings.commitItems();
               return;
             } else if (UserSettings.items.driveRevoked === true) {
-              instance.$store.commit(
-                "notification/alert",
-                chrome.i18n.getMessage("token_revoked", ["Google Drive"])
-              );
+              notificationStore.alert(chrome.i18n.getMessage("token_revoked", ["Google Drive"]));
               UserSettings.items.driveRevoked = undefined;
               UserSettings.removeItem("driveRevoked");
             }
-          } catch (error) {
-            // ignore
-          }
+          } catch { /* ignore */ }
         }
-        instance.$store.commit(
-          "notification/alert",
-          instance.i18n.remind_backup
-        );
+        notificationStore.alert(i18nStore.messages.remind_backup);
         UserSettings.items.lastRemindingBackupTime = clientTime;
         UserSettings.commitItems();
       }
     );
   }
-  if (instance.$store.state.backup.oneDriveToken) {
+
+  if (backupStore.oneDriveToken) {
     chrome.permissions.contains(
       {
         origins: [
@@ -295,41 +267,28 @@ async function runScheduledBackup(clientTime: number, instance: Vue) {
           try {
             const onedrive = new OneDrive();
             const res = await onedrive.upload(
-              instance.$store.state.accounts.encryption.get(
-                instance.$store.state.accounts.defaultEncryption
-              )
+              accountsStore.encryption.get(accountsStore.defaultEncryption)
             );
             if (res) {
               UserSettings.items.lastRemindingBackupTime = clientTime;
               UserSettings.commitItems();
               return;
             } else if (UserSettings.items.oneDriveRevoked === true) {
-              instance.$store.commit(
-                "notification/alert",
-                chrome.i18n.getMessage("token_revoked", ["OneDrive"])
-              );
+              notificationStore.alert(chrome.i18n.getMessage("token_revoked", ["OneDrive"]));
               UserSettings.items.oneDriveRevoked = undefined;
               UserSettings.removeItem("oneDriveRevoked");
             }
-          } catch (error) {
-            // ignore
-          }
+          } catch { /* ignore */ }
         }
-        instance.$store.commit(
-          "notification/alert",
-          instance.i18n.remind_backup
-        );
+        notificationStore.alert(i18nStore.messages.remind_backup);
         UserSettings.items.lastRemindingBackupTime = clientTime;
         UserSettings.commitItems();
       }
     );
   }
-  if (
-    !instance.$store.state.backup.driveToken &&
-    !instance.$store.state.backup.dropboxToken &&
-    !instance.$store.state.backup.oneDriveToken
-  ) {
-    instance.$store.commit("notification/alert", instance.i18n.remind_backup);
+
+  if (!backupStore.driveToken && !backupStore.dropboxToken && !backupStore.oneDriveToken) {
+    notificationStore.alert(i18nStore.messages.remind_backup);
     UserSettings.items.lastRemindingBackupTime = clientTime;
     UserSettings.commitItems();
   }

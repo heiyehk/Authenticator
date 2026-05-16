@@ -1,53 +1,48 @@
 <template>
-  <div>
+  <div aria-live="polite" aria-atomic="true">
     <!-- MESSAGE -->
-    <div class="message-box" v-show="message.length && messageIdle">
-      <div>{{ message.length ? message[0] : "" }}</div>
+    <div class="modal-panel top-[200px] left-[10px] text-center z-[1000]" role="alertdialog" aria-modal="true" :aria-label="message.length ? message[0] : ''" v-show="message.length && messageIdle">
+      <div class="mb-md">{{ message.length ? message[0] : "" }}</div>
       <a-button type="small" @click="closeAlert()">{{ i18n.ok }}</a-button>
     </div>
 
     <!-- CONFIRM -->
-    <div class="message-box" v-show="confirmMessage !== ''">
-      <div>{{ confirmMessage }}</div>
-      <div class="buttons">
+    <div class="modal-panel top-[200px] left-[10px] text-center z-[1000]" role="alertdialog" aria-modal="true" :aria-label="confirmMessage" v-show="confirmMessage !== ''">
+      <div class="mb-md">{{ confirmMessage }}</div>
+      <div class="flex justify-center gap-sm">
         <a-button type="small" @click="confirmOK()">{{ i18n.yes }}</a-button>
-        <a-button type="small" @click="confirmCancel()">
-          {{ i18n.no }}
-        </a-button>
+        <a-button type="small" @click="confirmCancel()">{{ i18n.no }}</a-button>
       </div>
     </div>
 
     <!-- OVERLAY -->
     <div
-      id="overlay"
+      class="fixed inset-0 bg-overlay-dark z-[999]"
+      aria-hidden="true"
       v-show="(message.length && messageIdle) || confirmMessage !== ''"
     ></div>
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
-import { mapState } from "vuex";
+<script setup lang="ts">
+import { storeToRefs } from "pinia";
+import { useNotificationStore } from "../../stores/notification";
+import { useI18nStore } from "../../stores/i18n";
 
-export default Vue.extend({
-  computed: mapState("notification", [
-    "message",
-    "messageIdle",
-    "confirmMessage",
-  ]),
-  methods: {
-    closeAlert() {
-      this.$store.commit("notification/closeAlert");
-    },
-    confirmOK() {
-      const confirmEvent = new CustomEvent("confirm", { detail: true });
-      window.dispatchEvent(confirmEvent);
-      return;
-    },
-    confirmCancel() {
-      const confirmEvent = new CustomEvent("confirm", { detail: false });
-      window.dispatchEvent(confirmEvent);
-      return;
-    },
-  },
-});
+const notificationStore = useNotificationStore();
+const { message, messageIdle, confirmMessage } = storeToRefs(notificationStore);
+const { messages: i18n } = storeToRefs(useI18nStore());
+
+function closeAlert() {
+  notificationStore.closeAlert();
+}
+
+function confirmOK() {
+  const confirmEvent = new CustomEvent("confirm", { detail: true });
+  window.dispatchEvent(confirmEvent);
+}
+
+function confirmCancel() {
+  const confirmEvent = new CustomEvent("confirm", { detail: false });
+  window.dispatchEvent(confirmEvent);
+}
 </script>

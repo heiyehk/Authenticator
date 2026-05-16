@@ -1,17 +1,22 @@
 <template>
-  <div id="info">
+  <div class="info-panel">
     <div
-      id="infoClose"
+      class="icon-action absolute top-sm right-sm z-10"
       v-if="!(info === 'EnterPasswordPage' || info === 'LoadingPage')"
-      v-on:click="hideInfo()"
+      @click="hideInfo()"
     >
       <IconXCircle />
     </div>
-    <component v-bind:is="info" id="infoContent"></component>
+    <Transition name="page-fade" mode="out-in">
+      <component :is="currentComponent" :key="info" />
+    </Transition>
   </div>
 </template>
-<script lang="ts">
-import Vue from "vue";
+<script setup lang="ts">
+import { computed } from "vue";
+import { storeToRefs } from "pinia";
+import { useCurrentViewStore } from "../../stores/currentView";
+import { useStyleStore } from "../../stores/style";
 
 import IconXCircle from "../../../svg/x-circle.svg";
 
@@ -23,34 +28,33 @@ import BackupPage from "./BackupPage.vue";
 import DropboxPage from "./DropboxPage.vue";
 import DrivePage from "./DrivePage.vue";
 import OneDrivePage from "./OneDrivePage.vue";
+import WebDAVPage from "./WebDAVPage.vue";
 import PreferencesPage from "./PreferencesPage.vue";
 import AdvisorPage from "./AdvisorPage.vue";
 import LoadingPage from "./LoadingPage.vue";
 
-export default Vue.extend({
-  computed: {
-    info: function () {
-      return this.$store.state.currentView.info;
-    },
-  },
-  methods: {
-    hideInfo() {
-      this.$store.commit("style/hideInfo");
-    },
-  },
-  components: {
-    IconXCircle,
-    AddAccountPage,
-    AddMethodPage,
-    SetPasswordPage,
-    EnterPasswordPage,
-    BackupPage,
-    DropboxPage,
-    DrivePage,
-    OneDrivePage,
-    PreferencesPage,
-    AdvisorPage,
-    LoadingPage,
-  },
-});
+const currentViewStore = useCurrentViewStore();
+const styleStore = useStyleStore();
+const { info } = storeToRefs(currentViewStore);
+
+const componentMap: Record<string, any> = {
+  AddAccountPage,
+  AddMethodPage,
+  SetPasswordPage,
+  EnterPasswordPage,
+  BackupPage,
+  DropboxPage,
+  DrivePage,
+  OneDrivePage,
+  WebDAVPage,
+  PreferencesPage,
+  AdvisorPage,
+  LoadingPage,
+};
+
+const currentComponent = computed(() => componentMap[info.value] || null);
+
+function hideInfo() {
+  styleStore.hideInfo();
+}
 </script>
